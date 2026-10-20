@@ -20,7 +20,9 @@ type Section struct {
 // New returns an empty .rsrc section.
 func New() *Section {
 	return &Section{
-		rootDir: &Directory{},
+		rootDir: &Directory{
+			strings: make(map[string]*String),
+		},
 	}
 }
 
@@ -123,14 +125,16 @@ func (s *Section) addResource(typ int, id *int, name *string, blob common.Blob) 
 	return d, nil
 }
 
+func paddingLength(n uint32) uint32 {
+	return (4 - (n % 4)) % 4
+}
+
 func (s *Section) freeze() uint32 {
 	var offset uint32
 
 	s.relocations = nil
 
 	s.rootDir.walk(func(dir *Directory) error {
-		// TODO: instead of calculating size of newly created dummy structure,
-		// use fixed constant.
 		dir.offset = offset
 		offset += uint32(binary.Size(&rawDirectory{}))
 		for _, e := range dir.entries() {
@@ -141,14 +145,16 @@ func (s *Section) freeze() uint32 {
 	})
 
 	s.rootDir.walk(func(dir *Directory) error {
-		for _, str := range dir.strings {
+		for _, e := range dir.nameEntries {
+			str := e.name
 			str.offset = offset
-			// TODO: should we encode string to calculate its utf-16
-			// encoded size? better solution may exist.
-			offset += 2 + uint32(binary.Size(utf16.Encode([]rune(str.string))))
+			offset += 2 + uint32(len(utf16.Encode([]rune(str.string)))*2)
 		}
 		return nil
 	})
+
+	// Align to 4-byte boundary before data entries
+	offset += paddingLength(offset)
 
 	s.rootDir.walk(func(dir *Directory) error {
 		for _, e := range dir.dataEntries() {
@@ -163,6 +169,7 @@ func (s *Section) freeze() uint32 {
 
 	s.rootDir.walk(func(dir *Directory) error {
 		for _, d := range dir.datas() {
+			offset += paddingLength(offset)
 			d.offset = offset
 			offset += uint32(d.Size())
 		}
@@ -218,7 +225,8 @@ func (s *Section) WriteTo(w io.Writer) (int64, error) {
 	}
 
 	if err := s.rootDir.walk(func(dir *Directory) error {
-		for _, str := range dir.strings {
+		for _, e := range dir.nameEntries {
+			str := e.name
 			u := utf16.Encode([]rune(str.string))
 			n, err := common.BinaryWriteTo(w, uint16(len(u)))
 			if err != nil {
@@ -234,6 +242,14 @@ func (s *Section) WriteTo(w io.Writer) (int64, error) {
 		return nil
 	}); err != nil {
 		return written, err
+	}
+
+	if pad := paddingLength(uint32(written)); pad > 0 {
+		n, err := common.WritePaddingTo(w, int(pad))
+		if err != nil {
+			return written, err
+		}
+		written += n
 	}
 
 	if err := s.rootDir.walk(func(dir *Directory) error {
@@ -254,6 +270,13 @@ func (s *Section) WriteTo(w io.Writer) (int64, error) {
 
 	if err := s.rootDir.walk(func(dir *Directory) error {
 		for i, d := range dir.datas() {
+			if pad := paddingLength(uint32(written)); pad > 0 {
+				n, err := common.WritePaddingTo(w, int(pad))
+				if err != nil {
+					return fmt.Errorf("failed to write padding for resource data #%d: %w", i, err)
+				}
+				written += n
+			}
 			n, err := io.CopyN(w, d, d.Size())
 			if err != nil {
 				return fmt.Errorf("failed to write resource data #%d: %w", i, err)

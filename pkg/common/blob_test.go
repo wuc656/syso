@@ -31,7 +31,7 @@ func TestNewBlob(t *testing.T) {
 		}
 		buf := make([]byte, tc.Size)
 		n, err := b.Read(buf)
-		if err != nil {
+		if err != nil && err != io.EOF {
 			t.Fatal(err)
 		}
 		if n != int(tc.Size) {
@@ -39,6 +39,19 @@ func TestNewBlob(t *testing.T) {
 		}
 		if !bytes.Equal(buf, tc.Data) {
 			t.Fatalf("wrong data; expected %+q, got %+q", tc.Data, buf)
+		}
+
+		// Verify EOF on subsequent read
+		n2, err2 := b.Read(make([]byte, 10))
+		if n2 != 0 || err2 != io.EOF {
+			t.Fatalf("expected (0, io.EOF), got (%d, %v)", n2, err2)
+		}
+
+		// Verify repeatable read
+		buf2 := make([]byte, tc.Size)
+		n3, _ := b.Read(buf2)
+		if n3 != int(tc.Size) || !bytes.Equal(buf2, tc.Data) {
+			t.Fatalf("failed to re-read: expected %v, got %v", tc.Data, buf2)
 		}
 	}
 }

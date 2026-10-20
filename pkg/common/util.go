@@ -9,6 +9,8 @@ import (
 	"errors"
 )
 
+var versionRegexp = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)\.(\d+)$`)
+
 // BinaryWriteTo writes v to w in little endian format.
 func BinaryWriteTo(w io.Writer, v any) (int64, error) {
 	if err := binary.Write(w, binary.LittleEndian, v); err != nil {
@@ -38,7 +40,7 @@ func FormatVersionString(v uint64) string {
 
 // ParseVersionString parses version string in form of "Major.Minor.Patch.Build" to number.
 func ParseVersionString(s string) (uint64, error) {
-	r := regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)\.(\d+)$`).FindStringSubmatch(s)
+	r := versionRegexp.FindStringSubmatch(s)
 	if len(r) == 0 {
 		return 0, fmt.Errorf("invalid version string format; %q", s)
 	}

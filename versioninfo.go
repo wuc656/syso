@@ -1,9 +1,7 @@
 package syso
 
 import (
-	"bytes"
 	"fmt"
-	"reflect"
 	"strconv"
 	"errors"
 
@@ -28,8 +26,8 @@ func (r *VersionInfoResource) Validate() error {
 		return errors.New("resource id or name must be given")
 	} else if r.ID != nil && r.Name != nil {
 		return errors.New("resource id and name cannot be given at same time")
-	} else if r.ID != nil && *r.ID < 1 {
-		return fmt.Errorf("invalid resource id; %d", *r.ID)
+	} else if r.ID != nil && (*r.ID < 1 || *r.ID > 65535) {
+		return fmt.Errorf("invalid resource id: %d (must be between 1 and 65535)", *r.ID)
 	} else if r.Name != nil && *r.Name == "" {
 		return errors.New("resource name cannot be empty")
 	}
@@ -60,7 +58,6 @@ func (r *VersionInfoResource) Validate() error {
 type VersionInfoFixed struct {
 	FileVersion    *string
 	ProductVersion *string
-	// TODO: add other fields
 }
 
 // Validate returns data validation result.
@@ -129,12 +126,26 @@ type VersionInfoStrings struct {
 
 func (res *VersionInfoStrings) fields() [][2]string {
 	var result [][2]string
-	target := reflect.ValueOf(res).Elem()
-	for i := 0; i < target.NumField(); i++ {
-		field := target.Type().Field(i)
-		value := target.Field(i)
-		if !value.IsNil() {
-			result = append(result, [2]string{field.Name, value.Elem().String()})
+	pairs := []struct {
+		name string
+		val  *string
+	}{
+		{"Comments", res.Comments},
+		{"CompanyName", res.CompanyName},
+		{"FileDescription", res.FileDescription},
+		{"FileVersion", res.FileVersion},
+		{"InternalName", res.InternalName},
+		{"LegalCopyright", res.LegalCopyright},
+		{"LegalTradeMarks", res.LegalTradeMarks},
+		{"OriginalFilename", res.OriginalFilename},
+		{"PrivateBuild", res.PrivateBuild},
+		{"ProductName", res.ProductName},
+		{"ProductVersion", res.ProductVersion},
+		{"SpecialBuild", res.SpecialBuild},
+	}
+	for _, p := range pairs {
+		if p.val != nil {
+			result = append(result, [2]string{p.name, *p.val})
 		}
 	}
 	return result
@@ -213,16 +224,7 @@ func EmbedVersionInfo(c *coff.File, v *VersionInfoResource) error {
 		vi.AddTranslation(lang, charset)
 	}
 
-	// TODO: need more efficient way
-	buf := &bytes.Buffer{}
-	if _, err := vi.WriteTo(buf); err != nil {
-		return fmt.Errorf("failed to write version info data: %w", err)
-	}
-
-	b, err := common.NewBlob(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		return fmt.Errorf("failed to create version info blob: %w", err)
-	}
+	b := common.NewBytesBlob(vi.Bytes())
 
 	if v.ID != nil {
 		err = r.AddResourceByID(rsrc.VersionInfoResource, *v.ID, b)

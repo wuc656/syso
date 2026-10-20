@@ -14,11 +14,15 @@ import (
 type Image struct {
 	ID     int // ID must be set manually
 	data   []byte
-	offset int64 // last read offset; TODO: there should be better way of implementing Read
+	offset int64
 }
 
 // Read copies image data to p.
 func (i *Image) Read(p []byte) (int, error) {
+	if i.offset >= int64(len(i.data)) {
+		i.offset = 0 // reset offset for repeatable reads across multiple writes
+		return 0, io.EOF
+	}
 	n := copy(p[:], i.data[i.offset:])
 	i.offset += int64(n)
 	return n, nil
@@ -34,25 +38,23 @@ type Group struct {
 	dir     *directory
 	entries []*directoryEntry
 	Images  []*Image
+	offset  int64
 }
 
-func (g *Group) Read(p []byte) (int, error) {
-	// TODO: is this implementation of Read okay?
-	buf := bytes.NewBuffer(p[:0])
-	written := 0
-	n, err := common.BinaryWriteTo(buf, &groupDirectory{
+func (g *Group) bytes() ([]byte, error) {
+	buf := new(bytes.Buffer)
+	_, err := common.BinaryWriteTo(buf, &groupDirectory{
 		Type:  1,
 		Count: uint16(len(g.entries)),
 	})
 	if err != nil {
-		return written, fmt.Errorf("failed to write icon group directory: %w", err)
+		return nil, fmt.Errorf("failed to write icon group directory: %w", err)
 	}
-	written += int(n)
 	for i, e := range g.entries {
 		if g.Images[i].ID == 0 {
-			return written, fmt.Errorf("image #%d doesn't have an id", i)
+			return nil, fmt.Errorf("image #%d doesn't have an id", i)
 		}
-		n, err := common.BinaryWriteTo(buf, &groupDirectoryEntry{
+		_, err := common.BinaryWriteTo(buf, &groupDirectoryEntry{
 			Width:      e.Width,
 			Height:     e.Height,
 			ColorCount: e.ColorCount,
@@ -63,11 +65,24 @@ func (g *Group) Read(p []byte) (int, error) {
 			ID:         uint16(g.Images[i].ID),
 		})
 		if err != nil {
-			return written, fmt.Errorf("failed to write icon group directory entry #%d: %w", i, err)
+			return nil, fmt.Errorf("failed to write icon group directory entry #%d: %w", i, err)
 		}
-		written += int(n)
 	}
-	return written, nil
+	return buf.Bytes(), nil
+}
+
+func (g *Group) Read(p []byte) (int, error) {
+	data, err := g.bytes()
+	if err != nil {
+		return 0, err
+	}
+	if g.offset >= int64(len(data)) {
+		g.offset = 0 // reset for repeatable reads
+		return 0, io.EOF
+	}
+	n := copy(p, data[g.offset:])
+	g.offset += int64(n)
+	return n, nil
 }
 
 // Size returns total byte size when g treated as a Blob.

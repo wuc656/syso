@@ -52,7 +52,7 @@ func New() *File {
 	return &File{
 		stringTable: make(map[string]*_string),
 		arch:        "amd64",
-		machineType: _IMAGE_REL_I386_DIR32NB,
+		machineType: _IMAGE_REL_AMD64_ADDR32NB,
 	}
 }
 
@@ -60,8 +60,18 @@ func (f *File) Arch() string {
 	return f.arch
 }
 
-func (f *File) SetArch(architechture string) error {
-	switch architechture {
+func (f *File) characteristics() uint16 {
+	switch f.arch {
+	case "i386", "arm":
+		return pe.IMAGE_FILE_32BIT_MACHINE
+	default:
+		return 0
+	}
+}
+
+
+func (f *File) SetArch(architecture string) error {
+	switch architecture {
 	case "amd64":
 		f.arch = "amd64"
 		f.machineType = _IMAGE_REL_AMD64_ADDR32NB
@@ -75,7 +85,7 @@ func (f *File) SetArch(architechture string) error {
 		f.arch = "arm"
 		f.machineType = _IMAGE_REL_ARM_ADDR32NB
 	default:
-		return fmt.Errorf("invalid architechture")
+		return fmt.Errorf("invalid architecture")
 	}
 	return nil
 }
@@ -150,12 +160,11 @@ func (f *File) WriteTo(w io.Writer) (int64, error) {
 		fileMachine = pe.IMAGE_FILE_MACHINE_ARM
 	}
 	n, err := common.BinaryWriteTo(w, &rawFileHeader{
-		Machine:              fileMachine, //0x14c, // IMAGE_FILE_MACHINE_I386
+		Machine:              fileMachine,
 		NumberOfSections:     uint16(len(f.sections)),
 		PointerToSymbolTable: f.symbolsOffset,
 		NumberOfSymbols:      uint32(len(f.sections)),
-		// https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#characteristics
-		Characteristics: pe.IMAGE_FILE_32BIT_MACHINE, // | pe.IMAGE_FILE_EXECUTABLE_IMAGE <-- deprecated
+		Characteristics:      f.characteristics(),
 	})
 	if err != nil {
 		return written, err

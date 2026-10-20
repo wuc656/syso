@@ -10,12 +10,12 @@ import (
 	"github.com/wuc656/syso/pkg/coff"
 )
 
-const version = "v0.0.4"
+const version = "v0.0.6"
 
 var (
-	configFile string
-	outFile    string
-	arch       string
+	configFile  string
+	outFile     string
+	arch        string
 	showVersion bool
 )
 
@@ -38,7 +38,7 @@ func main() {
 		os.Exit(0)
 	}
 
-	outFile = strings.ReplaceAll(outFile, "[arch]", arch, )
+	outFile = strings.ReplaceAll(outFile, "[arch]", arch)
 
 	fcfg, err := os.Open(configFile)
 	if err != nil {
@@ -78,13 +78,13 @@ func main() {
 
 	fout, err := os.Create(outFile)
 	if err != nil {
-		panic(err)
+		printErrorAndExit("failed to create output file: %v\n", err)
 	}
 	defer fout.Close()
 
 	if _, err := c.WriteTo(fout); err != nil {
-		panic(err)
+		printErrorAndExit("failed to write output file: %v\n", err)
 	}
 
-	fmt.Printf("successfully generated syso file to %s", outFile)
+	fmt.Printf("successfully generated syso file to %s\n", outFile)
 }

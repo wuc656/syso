@@ -1,6 +1,7 @@
 package versioninfo
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -60,6 +61,12 @@ func (vi *VersionInfo) freeze() {
 }
 
 // WriteTo writes content of VersionInfo to w in binary format.
+func (vi *VersionInfo) Bytes() []byte {
+	buf := new(bytes.Buffer)
+	_, _ = vi.WriteTo(buf)
+	return buf.Bytes()
+}
+
 func (vi *VersionInfo) WriteTo(w io.Writer) (int64, error) {
 	vi.freeze()
 

@@ -28,11 +28,9 @@ func (r *FileResource) Validate() error {
 		return errors.New("neither id nor name given")
 	} else if r.ID != 0 && r.Name != "" {
 		return errors.New("id and name cannot be set together")
-	} else if r.ID < 0 {
-		return fmt.Errorf("invalid id: %d", r.ID)
-	} /*  else if r.Path == "" {
-		return errors.New("path should be set")
-	} */
+	} else if r.ID < 0 || r.ID > 65535 {
+		return fmt.Errorf("invalid id: %d (must be between 1 and 65535)", r.ID)
+	}
 	return nil
 }
 
@@ -66,7 +64,18 @@ func ParseConfig(r io.Reader) (*Config, error) {
 			return nil, fmt.Errorf("failed to validate manifest: %w", err)
 		}
 	}
-	// TODO: validate version info resource
+	for i, vi := range c.VersionInfos {
+		if err := vi.Validate(); err != nil {
+			return nil, fmt.Errorf("failed to validate version info #%d: %w", i, err)
+		}
+		for j, vi2 := range c.VersionInfos[:i] {
+			if vi.ID != nil && vi2.ID != nil && *vi.ID == *vi2.ID {
+				return nil, fmt.Errorf("version info #%d's id and version info #%d's id are same", i, j)
+			} else if vi.Name != nil && vi2.Name != nil && *vi.Name == *vi2.Name {
+				return nil, fmt.Errorf("version info #%d's name and version info #%d's name are same", i, j)
+			}
+		}
+	}
 	return &c, nil
 }
 
@@ -88,8 +97,14 @@ func EmbedIcon(c *coff.File, icon *FileResource) error {
 	if err != nil {
 		return fmt.Errorf("failed to decode icon file: %w", err)
 	}
+	lastID := 1
 	for i, img := range icons.Images {
-		img.ID = findPossibleID(r, 1)
+		id, err := findPossibleID(r, lastID)
+		if err != nil {
+			return fmt.Errorf("failed to find resource ID for icon image #%d: %w", i, err)
+		}
+		img.ID = id
+		lastID = id + 1
 		if err := r.AddResourceByID(rsrc.IconResource, img.ID, img); err != nil {
 			return fmt.Errorf("failed to add icon image #%d: %w", i, err)
 		}
@@ -153,12 +168,11 @@ func getOrCreateRSRCSection(c *coff.File) (*rsrc.Section, error) {
 	return r, nil
 }
 
-func findPossibleID(r *rsrc.Section, from int) int {
-	// TODO: is 65535 a good limit for resource id?
-	for ; from < 65536; from++ {
+func findPossibleID(r *rsrc.Section, from int) (int, error) {
+	for ; from <= 65535; from++ {
 		if !r.ResourceIDExists(from) {
-			break
+			return from, nil
 		}
 	}
-	return from
+	return 0, errors.New("no available resource id below 65536")
 }
