@@ -2,11 +2,11 @@ package common
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
 	"strconv"
-	"errors"
 )
 
 var versionRegexp = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)\.(\d+)$`)
@@ -19,6 +19,8 @@ func BinaryWriteTo(w io.Writer, v any) (int64, error) {
 	return int64(binary.Size(v)), nil
 }
 
+var zeroPadding [64]byte
+
 // WritePaddingTo writes n zero bytes to w.
 func WritePaddingTo(w io.Writer, n int) (int64, error) {
 	if n < 0 {
@@ -26,11 +28,17 @@ func WritePaddingTo(w io.Writer, n int) (int64, error) {
 	} else if n == 0 {
 		return 0, nil
 	}
-	n, err := w.Write(make([]byte, n))
+	var buf []byte
+	if n <= len(zeroPadding) {
+		buf = zeroPadding[:n]
+	} else {
+		buf = make([]byte, n)
+	}
+	written, err := w.Write(buf)
 	if err != nil {
 		return 0, err
 	}
-	return int64(n), nil
+	return int64(written), nil
 }
 
 // FormatVersionString formats version number in form of "Major.Minor.Patch.Build".

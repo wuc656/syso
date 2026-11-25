@@ -2,11 +2,11 @@ package ico
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
-	"errors"
 )
 
 type badReader struct {

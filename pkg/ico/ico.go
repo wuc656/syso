@@ -3,9 +3,9 @@ package ico
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
-	"errors"
 
 	"github.com/wuc656/syso/pkg/common"
 )
@@ -33,12 +33,18 @@ func (i *Image) Size() int64 {
 	return int64(len(i.data))
 }
 
+const (
+	groupDirectorySize      = 6
+	groupDirectoryEntrySize = 14
+)
+
 // Group represents an icon group.
 type Group struct {
 	dir     *directory
 	entries []*directoryEntry
 	Images  []*Image
 	offset  int64
+	buf     []byte
 }
 
 func (g *Group) bytes() ([]byte, error) {
@@ -72,22 +78,26 @@ func (g *Group) bytes() ([]byte, error) {
 }
 
 func (g *Group) Read(p []byte) (int, error) {
-	data, err := g.bytes()
-	if err != nil {
-		return 0, err
+	if g.offset == 0 || g.buf == nil {
+		data, err := g.bytes()
+		if err != nil {
+			return 0, err
+		}
+		g.buf = data
 	}
-	if g.offset >= int64(len(data)) {
+	if g.offset >= int64(len(g.buf)) {
 		g.offset = 0 // reset for repeatable reads
+		g.buf = nil
 		return 0, io.EOF
 	}
-	n := copy(p, data[g.offset:])
+	n := copy(p, g.buf[g.offset:])
 	g.offset += int64(n)
 	return n, nil
 }
 
 // Size returns total byte size when g treated as a Blob.
 func (g *Group) Size() int64 {
-	return int64(binary.Size(&groupDirectory{}) + len(g.entries)*binary.Size(&groupDirectoryEntry{}))
+	return int64(groupDirectorySize + len(g.entries)*groupDirectoryEntrySize)
 }
 
 // DecodeAll reads an ICO file from r and returns representation
@@ -101,8 +111,8 @@ func DecodeAll(r Reader) (*Group, error) {
 		return nil, errors.New("bad ICO file")
 	}
 
-	var entries []*directoryEntry
-	var images []*Image
+	entries := make([]*directoryEntry, 0, d.Count)
+	images := make([]*Image, 0, d.Count)
 	for i := uint16(0); i < d.Count; i++ {
 		var e directoryEntry
 		if err := binary.Read(r, binary.LittleEndian, &e); err != nil {

@@ -2,12 +2,22 @@ package versioninfo
 
 import (
 	"bytes"
-	"encoding/binary"
 	"fmt"
 	"io"
 	"unicode/utf16"
 
 	"github.com/wuc656/syso/pkg/common"
+)
+
+const (
+	rawFixedFileInfoSize  = 52
+	rawVersionInfoSize    = 92
+	rawStringFileInfoSize = 36
+	rawStringTableSize    = 24
+	rawStringSize         = 6
+	rawVarFileInfoSize    = 32
+	rawVarSize            = 32
+	translationSize       = 4
 )
 
 // VersionInfo is a root structure for a version info resource.
@@ -49,8 +59,8 @@ func (vi *VersionInfo) freeze() {
 		vi.varFileInfo.freeze()
 	}
 
-	vi.valueLength = uint16(binary.Size(rawFixedFileInfo{}))
-	vi.length = uint16(binary.Size(rawVersionInfo{}))
+	vi.valueLength = rawFixedFileInfoSize
+	vi.length = rawVersionInfoSize
 	if vi.stringFileInfo != nil {
 		vi.length += vi.stringFileInfo.length
 	}
@@ -60,13 +70,15 @@ func (vi *VersionInfo) freeze() {
 	}
 }
 
-// WriteTo writes content of VersionInfo to w in binary format.
+// Bytes returns the binary representation of VersionInfo.
 func (vi *VersionInfo) Bytes() []byte {
-	buf := new(bytes.Buffer)
+	vi.freeze()
+	buf := bytes.NewBuffer(make([]byte, 0, vi.length))
 	_, _ = vi.WriteTo(buf)
 	return buf.Bytes()
 }
 
+// WriteTo writes content of VersionInfo to w in binary format.
 func (vi *VersionInfo) WriteTo(w io.Writer) (int64, error) {
 	vi.freeze()
 
@@ -304,7 +316,7 @@ func (sfi *stringFileInfo) freeze() {
 		st.freeze()
 	}
 
-	sfi.length = uint16(binary.Size(rawStringFileInfo{}))
+	sfi.length = rawStringFileInfoSize
 	for _, st := range sfi.stringTables {
 		sfi.length += paddingLength(sfi.length)
 		sfi.length += st.length
@@ -362,7 +374,7 @@ func (st *stringTable) freeze() {
 		s.freeze()
 	}
 
-	st.length = uint16(binary.Size(rawStringTable{}))
+	st.length = rawStringTableSize
 	for _, s := range st.strings {
 		st.length += paddingLength(st.length)
 		st.length += s.length
@@ -402,10 +414,12 @@ func (st *stringTable) WriteTo(w io.Writer) (int64, error) {
 }
 
 type _string struct {
-	length      uint16
-	valueLength uint16
-	key         string
-	value       string
+	length       uint16
+	valueLength  uint16
+	key          string
+	value        string
+	encodedKey   []uint16
+	encodedValue []uint16
 }
 
 type rawString struct {
@@ -418,9 +432,11 @@ type rawString struct {
 }
 
 func (s *_string) freeze() {
-	s.valueLength = uint16(binary.Size(utf16.Encode([]rune(s.value+"\x00")))) / 2
-	s.length = uint16(binary.Size(rawString{}))
-	s.length += uint16(binary.Size(utf16.Encode([]rune(s.key + "\x00"))))
+	s.encodedKey = utf16.Encode([]rune(s.key + "\x00"))
+	s.encodedValue = utf16.Encode([]rune(s.value + "\x00"))
+	s.valueLength = uint16(len(s.encodedValue))
+	s.length = rawStringSize
+	s.length += uint16(len(s.encodedKey) * 2)
 	s.length += paddingLength(s.length)
 	s.length += s.valueLength * 2
 }
@@ -435,7 +451,7 @@ func (s *_string) WriteTo(w io.Writer) (int64, error) {
 		return written, err
 	}
 
-	n, err := common.BinaryWriteTo(w, utf16.Encode([]rune(s.key+"\x00")))
+	n, err := common.BinaryWriteTo(w, s.encodedKey)
 	if err != nil {
 		return written, err
 	}
@@ -447,7 +463,7 @@ func (s *_string) WriteTo(w io.Writer) (int64, error) {
 	}
 	written += n
 
-	n, err = common.BinaryWriteTo(w, utf16.Encode([]rune(s.value+"\x00")))
+	n, err = common.BinaryWriteTo(w, s.encodedValue)
 	if err != nil {
 		return written, err
 	}
@@ -473,7 +489,7 @@ type rawVarFileInfo struct {
 func (vfi *varFileInfo) freeze() {
 	vfi._var.freeze()
 
-	vfi.length = uint16(binary.Size(rawVarFileInfo{}))
+	vfi.length = rawVarFileInfoSize
 	vfi.length += vfi._var.length
 }
 
@@ -513,8 +529,8 @@ type rawVar struct {
 }
 
 func (v *_var) freeze() {
-	v.valueLength = uint16(binary.Size(translation{}) * len(v.translations))
-	v.length = uint16(binary.Size(rawVar{}))
+	v.valueLength = uint16(translationSize * len(v.translations))
+	v.length = rawVarSize
 	v.length += v.valueLength
 }
 

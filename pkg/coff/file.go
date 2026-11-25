@@ -69,7 +69,6 @@ func (f *File) characteristics() uint16 {
 	}
 }
 
-
 func (f *File) SetArch(architecture string) error {
 	switch architecture {
 	case "amd64":
@@ -122,19 +121,26 @@ func (f *File) Section(name string) (Section, error) {
 	return nil, ErrSectionNotFound
 }
 
+const (
+	rawFileHeaderSize    = 20
+	rawSectionHeaderSize = 40
+	rawRelocationSize    = 10
+	rawSymbolSize        = 18
+)
+
 func (f *File) freeze() {
-	offset := uint32(binary.Size(&rawFileHeader{}))
-	offset += uint32(binary.Size(&rawSectionHeader{}) * len(f.sections))
+	offset := uint32(rawFileHeaderSize)
+	offset += uint32(rawSectionHeaderSize * len(f.sections))
 	for _, s := range f.sections {
 		s.dataOffset = offset
 		offset += uint32(s.Size())
 	}
 	for _, s := range f.sections {
 		s.relocationsOffset = offset
-		offset += uint32(binary.Size(&rawRelocation{}) * len(s.Relocations()))
+		offset += uint32(rawRelocationSize * len(s.Relocations()))
 	}
 	f.symbolsOffset = offset
-	offset += uint32(binary.Size(&rawSymbol{}) * len(f.sections))
+	offset += uint32(rawSymbolSize * len(f.sections))
 	offset += 4  // string table size
 	so := offset // start offset of string table
 	for _, s := range f.strings {

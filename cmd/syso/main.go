@@ -10,7 +10,7 @@ import (
 	"github.com/wuc656/syso/pkg/coff"
 )
 
-const version = "v0.0.6"
+const version = "v0.0.7"
 
 var (
 	configFile  string

@@ -1,8 +1,8 @@
 package rsrc
 
 import (
-	"sort"
 	"errors"
+	"sort"
 
 	"github.com/wuc656/syso/pkg/common"
 )
@@ -55,12 +55,14 @@ func (d *Directory) addSubdirectory(name *string, id *int, characteristics uint3
 }
 
 func (d *Directory) addDirectoryEntry(name *string, id *int, characteristics *uint32, blob common.Blob) (*DirectoryEntry, error) {
-	for _, e := range d.entries() {
-		if name != nil {
+	if name != nil {
+		for _, e := range d.nameEntries {
 			if e.name != nil && e.name.string == *name {
 				return nil, errors.New("duplicate directory entry name")
 			}
-		} else {
+		}
+	} else {
+		for _, e := range d.idEntries {
 			if e.id != nil && *e.id == *id {
 				return nil, errors.New("duplicate directory entry id")
 			}
@@ -117,7 +119,10 @@ func (d *Directory) walk(cb func(*Directory) error) error {
 }
 
 func (d *Directory) entries() []*DirectoryEntry {
-	return append(append([]*DirectoryEntry{}, d.nameEntries...), d.idEntries...)
+	r := make([]*DirectoryEntry, 0, len(d.nameEntries)+len(d.idEntries))
+	r = append(r, d.nameEntries...)
+	r = append(r, d.idEntries...)
+	return r
 }
 
 func (d *Directory) dataEntries() []*DataEntry {

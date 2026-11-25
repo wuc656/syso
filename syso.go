@@ -2,10 +2,10 @@ package syso
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
-	"errors"
 
 	"github.com/wuc656/syso/pkg/coff"
 	"github.com/wuc656/syso/pkg/common"

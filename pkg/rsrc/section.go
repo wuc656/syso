@@ -1,20 +1,27 @@
 package rsrc
 
 import (
-	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"unicode/utf16"
-	"errors"
 
 	"github.com/wuc656/syso/pkg/coff"
 	"github.com/wuc656/syso/pkg/common"
+)
+
+const (
+	rawDirectorySize      = 16
+	rawDirectoryEntrySize = 8
+	rawDataEntrySize      = 16
 )
 
 // Section represents the .rsrc section in PE file.
 type Section struct {
 	rootDir     *Directory
 	relocations []coff.Relocation
+	size        uint32
+	dirty       bool
 }
 
 // New returns an empty .rsrc section.
@@ -23,6 +30,7 @@ func New() *Section {
 		rootDir: &Directory{
 			strings: make(map[string]*String),
 		},
+		dirty: true,
 	}
 }
 
@@ -98,6 +106,7 @@ func (s *Section) addResource(typ int, id *int, name *string, blob common.Blob) 
 				return nil, errors.New("subdirectory should exist")
 			}
 			subdir = e.subdirectory
+			break
 		}
 	}
 	if subdir == nil {
@@ -122,6 +131,7 @@ func (s *Section) addResource(typ int, id *int, name *string, blob common.Blob) 
 		return nil, fmt.Errorf("failed to add resource data: %w", err)
 	}
 
+	s.dirty = true
 	return d, nil
 }
 
@@ -130,16 +140,20 @@ func paddingLength(n uint32) uint32 {
 }
 
 func (s *Section) freeze() uint32 {
+	if !s.dirty {
+		return s.size
+	}
+
 	var offset uint32
 
 	s.relocations = nil
 
 	s.rootDir.walk(func(dir *Directory) error {
 		dir.offset = offset
-		offset += uint32(binary.Size(&rawDirectory{}))
+		offset += rawDirectorySize
 		for _, e := range dir.entries() {
 			e.offset = offset
-			offset += uint32(binary.Size(&rawDirectoryEntry{}))
+			offset += rawDirectoryEntrySize
 		}
 		return nil
 	})
@@ -162,7 +176,7 @@ func (s *Section) freeze() uint32 {
 			s.relocations = append(s.relocations, &Relocation{
 				va: offset,
 			})
-			offset += uint32(binary.Size(&rawDataEntry{}))
+			offset += rawDataEntrySize
 		}
 		return nil
 	})
@@ -176,6 +190,8 @@ func (s *Section) freeze() uint32 {
 		return nil
 	})
 
+	s.size = offset
+	s.dirty = false
 	return offset
 }
 

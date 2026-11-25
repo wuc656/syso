@@ -2,9 +2,9 @@ package common
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"testing"
-	"errors"
 )
 
 type badWriter struct{}
