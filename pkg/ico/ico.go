@@ -33,6 +33,11 @@ func (i *Image) Size() int64 {
 	return int64(len(i.data))
 }
 
+// Reset resets the read offset to the beginning of the image.
+func (i *Image) Reset() {
+	i.offset = 0
+}
+
 const (
 	groupDirectorySize      = 6
 	groupDirectoryEntrySize = 14
@@ -98,6 +103,12 @@ func (g *Group) Read(p []byte) (int, error) {
 // Size returns total byte size when g treated as a Blob.
 func (g *Group) Size() int64 {
 	return int64(groupDirectorySize + len(g.entries)*groupDirectoryEntrySize)
+}
+
+// Reset resets the read offset to the beginning of the group.
+func (g *Group) Reset() {
+	g.offset = 0
+	g.buf = nil
 }
 
 // DecodeAll reads an ICO file from r and returns representation

@@ -47,3 +47,8 @@ func (b *dataBlob) Read(p []byte) (int, error) {
 func (b *dataBlob) Size() int64 {
 	return int64(len(b.data))
 }
+
+// Reset resets the read offset to the beginning of the blob.
+func (b *dataBlob) Reset() {
+	b.offset = 0
+}

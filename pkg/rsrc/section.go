@@ -293,6 +293,9 @@ func (s *Section) WriteTo(w io.Writer) (int64, error) {
 				}
 				written += n
 			}
+			if r, ok := d.Blob.(interface{ Reset() }); ok {
+				r.Reset()
+			}
 			n, err := io.CopyN(w, d, d.Size())
 			if err != nil {
 				return fmt.Errorf("failed to write resource data #%d: %w", i, err)

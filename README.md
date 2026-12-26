@@ -75,14 +75,14 @@ Save it as `syso.json` in project's directory and run the tool:
 $ syso
 ```
 
-This will generate `out.syso` in your current directory.
+This will generate `out_amd64.syso` (default `-o out_[arch].syso`) in your current directory.
 You can now `go build` to actually include the resources in your executable.
 
 ## Configuration
 
 Configuration file is written in JSON format.
 Top-level configuration is an object that has three optional fields:
-`Icon`, `Manifest`, `VersionInfos`.
+`Icons`, `Manifest`, `VersionInfos`.
 
 Here are details about configuration object types.
 
@@ -123,8 +123,8 @@ Here are details about configuration object types.
 
 | Field    | Type                 | Description                                 |
 | -------- | -------------------- | ------------------------------------------- |
-| Language | `String`             | (Required) String table's language, in hex  |
-| Charset  | `String`             | (Required) String table's charset, in hex   |
+| Language | `String`             | (Optional, default "0409") String table's language, in hex  |
+| Charset  | `String`             | (Optional, default "04b0") String table's charset, in hex   |
 | Strings  | `VersionInfoStrings` | (Required) Actual string table              |
 
 #### VersionInfoStrings
